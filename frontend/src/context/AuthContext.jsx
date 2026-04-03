@@ -23,6 +23,23 @@ export function AuthProvider({ children }) {
     const { token, user: u } = res.data;
     localStorage.setItem("token", token);
     localStorage.setItem("user", JSON.stringify(u));
+    
+    // Luôn tạo mới Mock IP cho việc test từ IP thiết bị thật
+    if (u.role !== "admin") {
+      try {
+        const dRes = await API.get("/devices", { headers: { Authorization: `Bearer ${token}` }});
+        const activeDevs = (dRes.data?.devices || dRes.data || []).filter(d => d.ip_address && d.status !== 'broken');
+        if (activeDevs.length > 0) {
+          const lucky = activeDevs[Math.floor(Math.random() * activeDevs.length)];
+          localStorage.setItem("mock_ip", lucky.ip_address);
+        } else {
+          localStorage.setItem("mock_ip", `192.168.2.${Math.floor(Math.random() * 200) + 10}`);
+        }
+      } catch {
+        localStorage.setItem("mock_ip", `192.168.2.${Math.floor(Math.random() * 200) + 10}`);
+      }
+    }
+    
     setUser(u);
     return u;
   };

@@ -3,17 +3,17 @@
 
 /* ── Design Tokens ── */
 :root {
-  --violet:       #6C7EE1;
-  --violet-dark:  #5567cc;
-  --violet-light: #eef0fd;
-  --blue:         #92B9E3;
-  --blue-light:   #e8f2fc;
-  --peach:        #FFC4A4;
-  --peach-light:  #fff4ee;
-  --pink:         #FBA2D0;
-  --pink-light:   #fef0f7;
-  --lavender:     #C688EB;
-  --lavender-light: #f7effe;
+  --violet:       #004e64;
+  --violet-dark:  #003241;
+  --violet-light: #e0f2f7;
+  --blue:         #0045cf;
+  --blue-light:   #e5edfb;
+  --peach:        #25a18e;
+  --peach-light:  #e4f7f4;
+  --pink:         #7ae582;
+  --pink-light:   #eefcf0;
+  --lavender:     #9fffcb;
+  --lavender-light: #f0fff6;
 
   --sidebar-w:    248px;
   --sidebar-bg:   #16162a;

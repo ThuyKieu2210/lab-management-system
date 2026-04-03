@@ -45,6 +45,23 @@ function ReportForm({ onSuccess }) {
     API.get("/rooms")
       .then((r) => setRooms(r.data?.rooms || r.data || []))
       .catch(() => {});
+      
+    // Tự động nhận diện thiết bị qua IP
+    API.get("/devices/my-device").then(async (r) => {
+      if (r.data?.device) {
+        const d = r.data.device;
+        set("room_id", d.room_id);
+        set("description", ""); // clear logic
+        try {
+          const res = await API.get("/devices");
+          const all = res.data?.devices || res.data || [];
+          const inRoom = all.filter(x => (String(x.room_id) === String(d.room_id) || String(x.room?.id) === String(d.room_id)) && x.status === "working");
+          setDevices(inRoom);
+          setForm(p => ({ ...p, room_id: d.room_id, device_id: d.id }));
+          toast.success(`Nhận diện bạn đang ngồi tại: ${d.name}`);
+        } catch {}
+      }
+    }).catch(()=>{});
   }, []);
 
   const handleRoomChange = async (roomId) => {

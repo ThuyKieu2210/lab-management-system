@@ -38,7 +38,11 @@ exports.getStats = (req, res) => {
                     if (err)
                       return res.status(500).json({ message: "Lỗi server" });
                     stats.users = r[0].total;
-                    res.json(stats);
+                    
+                    db.query("SELECT ip_address, device_name as name FROM Devices WHERE ip_address IS NOT NULL AND ip_address != '' AND status != 'broken' LIMIT 15", (err, r) => {
+                        stats.activeIPs = r || [];
+                        res.json(stats);
+                    });
                   });
                 },
               );
