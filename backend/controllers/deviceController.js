@@ -1,4 +1,5 @@
 const db = require("../config/database");
+const pfSenseService = require("../services/pfSenseService");
 
 const mapDevice = (d) => ({
   id: d.device_id,
@@ -43,27 +44,33 @@ exports.getDevicesByRoom = (req, res) => {
 };
 
 exports.createDevice = (req, res) => {
-  const { name, device_type, room_id, status = "working" } = req.body;
+  const { name, device_type, room_id, status = "working", ip_address, mac_address } = req.body;
   if (!name)
     return res.status(400).json({ message: "Tên thiết bị không được trống" });
 
   db.query(
-    "INSERT INTO Devices (device_name, device_type, room_id, status) VALUES (?,?,?,?)",
-    [name, device_type || null, room_id || null, status],
+    "INSERT INTO Devices (device_name, device_type, room_id, status, ip_address, mac_address) VALUES (?,?,?,?,?,?)",
+    [name, device_type || null, room_id || null, status, ip_address || null, mac_address || null],
     (err, result) => {
       if (err) return res.status(500).json({ message: "Lỗi server" });
+      if (ip_address && mac_address) {
+          pfSenseService.addDhcpMapping(mac_address, ip_address, name).catch(e => console.error("Lỗi DHCP Map:", e));
+      }
       res.json({ message: "Thêm thiết bị thành công", id: result.insertId });
     },
   );
 };
 
 exports.updateDevice = (req, res) => {
-  const { name, device_type, room_id, status } = req.body;
+  const { name, device_type, room_id, status, ip_address, mac_address } = req.body;
   db.query(
-    "UPDATE Devices SET device_name=?, device_type=?, room_id=?, status=? WHERE device_id=?",
-    [name, device_type || null, room_id || null, status, req.params.id],
+    "UPDATE Devices SET device_name=?, device_type=?, room_id=?, status=?, ip_address=?, mac_address=? WHERE device_id=?",
+    [name, device_type || null, room_id || null, status, ip_address || null, mac_address || null, req.params.id],
     (err) => {
       if (err) return res.status(500).json({ message: "Lỗi server" });
+      if (ip_address && mac_address) {
+          pfSenseService.addDhcpMapping(mac_address, ip_address, name).catch(e => console.error("Lỗi DHCP Map:", e));
+      }
       res.json({ message: "Cập nhật thiết bị thành công" });
     },
   );
@@ -78,4 +85,19 @@ exports.deleteDevice = (req, res) => {
       res.json({ message: "Đã xóa thiết bị" });
     },
   );
+};
+
+exports.getMyDevice = (req, res) => {
+  const clientIp = req.headers["x-mock-ip"] || req.connection?.remoteAddress || req.ip;
+  if (!clientIp) return res.json({ device: null });
+
+  db.query(`
+    SELECT d.device_id as id, d.device_name as name, d.room_id
+    FROM Devices d 
+    WHERE d.ip_address = ? AND d.status != 'broken' LIMIT 1
+  `, [clientIp], (err, results) => {
+    if (err) return res.status(500).json({ message: "Lỗi server" });
+    if (results.length > 0) return res.json({ device: results[0] });
+    res.json({ device: null });
+  });
 };

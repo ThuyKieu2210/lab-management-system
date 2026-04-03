@@ -43,7 +43,7 @@ const STAT_STYLES = `
     font-size: 1.05rem; font-weight: 800;
     color: var(--text-h); margin-bottom: 14px;
   }
-  .dash-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .dash-bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
   @media (max-width: 900px) { .dash-bottom { grid-template-columns: 1fr; } }
   .quick-action {
     display: flex; align-items: center; gap: 12px;
@@ -408,6 +408,30 @@ export default function DashboardPage({ onNavigate }) {
             ))
           )}
         </div>
+
+        {/* Network IP Status - For Admins Only */}
+        {isAdmin() && (
+        <div className="card">
+          <div className="section-title">
+            🌐 IP Thiết bị Online
+          </div>
+          {globalStats.activeIPs?.length === 0 ? (
+             <div className="empty-state" style={{ padding: "30px 0" }}>
+               <p>Chưa có IP tĩnh nào được cấp</p>
+             </div>
+          ) : (
+             globalStats.activeIPs?.map((d, i) => (
+                <div key={i} className="activity-item">
+                  <div className="activity-dot" style={{ background: "var(--teal)" }} />
+                  <div>
+                    <div className="activity-text">{d.name}</div>
+                    <div className="activity-time" style={{ fontFamily: "monospace", fontSize: "0.85rem", color: "var(--violet)" }}>{d.ip_address}</div>
+                  </div>
+                </div>
+             ))
+          )}
+        </div>
+        )}
       </div>
     </>
   );

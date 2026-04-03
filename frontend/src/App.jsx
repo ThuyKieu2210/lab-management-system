@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -54,6 +55,21 @@ function NotFoundPage({ onNavigate }) {
       >
         🏠 Về Dashboard
       </button>
+    </div>
+  );
+}
+
+function BlockedScreen() {
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+      background: '#C0203A', color: 'white', zIndex: 9999,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
+    }}>
+      <span style={{ fontSize: '5rem', marginBottom: '20px' }}>🛑</span>
+      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '2.5rem', marginBottom: '10px' }}>Truy Cập Bị Chặn</h1>
+      <p style={{ fontSize: '1.2rem', opacity: 0.9 }}>Bạn đã bị quản trị viên chặn truy cập Internet!</p>
+      <p style={{ marginTop: '20px', fontSize: '0.9rem', opacity: 0.7 }}>Vui lòng liên hệ giảng viên hoặc Admin phòng máy.</p>
     </div>
   );
 }
@@ -130,6 +146,13 @@ function AppLayout() {
 
 function AppInner() {
   const { user, loading } = useAuth();
+  const [isBlocked, setIsBlocked] = useState(false);
+
+  useEffect(() => {
+    const handleBlocked = () => setIsBlocked(true);
+    window.addEventListener("network_blocked", handleBlocked);
+    return () => window.removeEventListener("network_blocked", handleBlocked);
+  }, []);
 
   if (loading)
     return (
@@ -144,6 +167,8 @@ function AppInner() {
         <div className="spinner" style={{ width: 48, height: 48 }} />
       </div>
     );
+
+  if (isBlocked) return <BlockedScreen />;
 
   return (
     <Routes>

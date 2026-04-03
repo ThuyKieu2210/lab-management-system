@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import API from "../api/api";
 import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
@@ -14,16 +15,59 @@ const STATUS_LABEL = {
   maintenance: "Bảo trì",
 };
 
-function DeviceModal({ device, rooms, onClose, onSave }) {
+function DeviceModal({ device, rooms, devices, onClose, onSave }) {
   const toast = useToast();
   const isEdit = !!device?.id;
-  const [form, setForm] = useState({
-    name: device?.name || "",
-    device_type: device?.device_type || "",
-    room_id: device?.room_id || device?.room?.id || "",
-    status: device?.status || "working",
-    description: device?.description || "",
+  const [form, setForm] = useState(() => {
+    let suggestedIp = "";
+    let suggestedMac = "";
+
+    if (!isEdit) {
+      const hex = () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase();
+      suggestedMac = `02:${hex()}:${hex()}:${hex()}:${hex()}:${hex()}`;
+    }
+
+    return {
+      name: device?.name || "",
+      device_type: device?.device_type || "Computer",
+      room_id: device?.room_id || device?.room?.id || (rooms?.[0]?.id || ""),
+      status: device?.status || "working",
+      description: device?.description || "",
+      ip_address: device?.ip_address || suggestedIp,
+      mac_address: device?.mac_address || suggestedMac,
+    };
   });
+
+  // Calculate IP statically when room changes
+  useEffect(() => {
+    if (!isEdit && form.room_id) {
+       const selectedRoom = rooms.find(r => r.id == form.room_id);
+       let prefix = "192.168.1."; // Default fallback
+       if (selectedRoom && selectedRoom.subnet) {
+           const parts = selectedRoom.subnet.split(/[\.\/]/);
+           if (parts.length >= 3) {
+               prefix = `${parts[0]}.${parts[1]}.${parts[2]}.`;
+           }
+       }
+       
+       const ips = (devices || []).map((d) => d.ip_address).filter(Boolean);
+       let max = 99;
+       ips.forEach((ip) => {
+         const p = ip.split(".");
+         if (p.length === 4) {
+           const cPrefix = `${p[0]}.${p[1]}.${p[2]}.`;
+           const last = parseInt(p[3], 10);
+           if (cPrefix === prefix && !isNaN(last) && last > max) {
+             max = last;
+           }
+         }
+       });
+       
+       const suggestedIp = `${prefix}${max + 1 < 255 ? max + 1 : 100}`;
+       setForm(prev => ({ ...prev, ip_address: suggestedIp }));
+    }
+  }, [form.room_id, isEdit, rooms, devices]);
+
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -47,7 +91,7 @@ function DeviceModal({ device, rooms, onClose, onSave }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       onClick={(e) => e.target === e.currentTarget && onClose()}
@@ -95,6 +139,28 @@ function DeviceModal({ device, rooms, onClose, onSave }) {
             </select>
           </div>
         </div>
+        <div
+          style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+        >
+          <div className="form-group">
+            <label className="form-label">Địa chỉ IP (Tĩnh)</label>
+            <input
+              className="form-input"
+              value={form.ip_address}
+              onChange={(e) => set("ip_address", e.target.value)}
+              placeholder="VD: 192.168.1.100"
+            />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Địa chỉ MAC</label>
+            <input
+              className="form-input"
+              value={form.mac_address}
+              onChange={(e) => set("mac_address", e.target.value)}
+              placeholder="VD: AC:DF:11:22:33:44"
+            />
+          </div>
+        </div>
         <div className="form-group">
           <label className="form-label">Phòng</label>
           <select
@@ -125,7 +191,8 @@ function DeviceModal({ device, rooms, onClose, onSave }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -410,6 +477,7 @@ export default function DevicesPage() {
         <DeviceModal
           device={modal === "add" ? null : modal}
           rooms={rooms}
+          devices={devices}
           onClose={() => setModal(null)}
           onSave={() => {
             setModal(null);

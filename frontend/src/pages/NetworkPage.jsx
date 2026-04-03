@@ -349,8 +349,6 @@ export default function NetworkPage() {
   const [rooms, setRooms] = useState([]);
   const [logs, setLogs] = useState([]);
   const [secStats, setSecStats] = useState({});
-  const [ipPool, setIpPool] = useState([]);
-  const [selRoom, setSelRoom] = useState("");
   const [pinging, setPinging] = useState(false);
   const [pingResults, setPingResults] = useState({});
   const [loading, setLoading] = useState(true);
@@ -387,23 +385,10 @@ export default function NetworkPage() {
     } catch {}
   };
 
-  const loadIPPool = async (roomId) => {
-    if (!roomId) return;
-    try {
-      const res = await API.get(`/network/ippool/${roomId}`);
-      setIpPool(res.data || []);
-    } catch {
-      toast.error("Không thể tải IP pool");
-    }
-  };
-
   useEffect(() => {
     load();
     loadSecLogs();
   }, []);
-  useEffect(() => {
-    if (selRoom) loadIPPool(selRoom);
-  }, [selRoom]);
 
   const pingAll = async () => {
     setPinging(true);
@@ -426,32 +411,52 @@ export default function NetworkPage() {
   };
 
   const pingSingle = async (deviceId) => {
+    const dev = devices.find(d => d.id === deviceId);
+    if (!dev || !dev.ip_address) return;
     try {
-      const res = await API.get(`/network/ping/${deviceId}`);
-      setPingResults((p) => ({ ...p, [deviceId]: res.data }));
+      const res = await API.get(`/network/ping?ip=${dev.ip_address}`);
+      const status = res.data.isAlive ? "online" : "offline";
+      setPingResults((p) => ({ ...p, [deviceId]: { status, latency: res.data.time } }));
     } catch {}
   };
 
-  const assignIP = async (deviceId) => {
+  const handleRoomFirewall = async (action, roomId) => {
+    if (!roomId) return toast.error("Vui lòng chọn phòng");
     try {
-      const res = await API.post(`/network/ippool/assign/${deviceId}`);
+      const res = await API.post(`/network/${action}`, { room_id: roomId });
       toast.success(res.data.message);
-      load();
-      if (selRoom) loadIPPool(selRoom);
     } catch (e) {
-      toast.error(e.response?.data?.message || "Không thể gán IP");
+      toast.error(e.response?.data?.error || "Đã xảy ra lỗi block room");
     }
   };
 
-  const releaseIP = async (deviceId) => {
-    if (!confirm("Giải phóng IP của thiết bị này?")) return;
+  const handleFirewall = async (action, target) => {
+    if (!target) return toast.error("Vui lòng nhập/chọn mục tiêu đầy đủ");
+    let payload = { domain: target };
+    if (action.includes("device")) payload = { ip: target };
+    if (action.includes("room")) payload = { room_id: target };
+    
     try {
-      const res = await API.post(`/network/ippool/release/${deviceId}`);
+      const res = await API.post(`/network/${action}`, payload);
       toast.success(res.data.message);
-      load();
-      if (selRoom) loadIPPool(selRoom);
     } catch (e) {
-      toast.error(e.response?.data?.message || "Không thể giải phóng IP");
+      toast.error(e.response?.data?.message || e.response?.data?.error || "Đã xảy ra lỗi firewall");
+    }
+  };
+
+  const handleSchedule = async () => {
+    const type = document.getElementById('fw_sch_type').value;
+    const target = document.getElementById('fw_sch_target').value;
+    const start_time = document.getElementById('fw_sch_start').value;
+    const end_time = document.getElementById('fw_sch_end').value;
+    
+    if (!target || !start_time || !end_time) return toast.error("Nhập đủ thông tin lịch hẹn");
+    
+    try {
+      const res = await API.post("/network/schedule-block", { type, target, start_time, end_time });
+      toast.success(res.data.message);
+    } catch (e) {
+      toast.error(e.response?.data?.error || "Lỗi khi đặt lịch");
     }
   };
 
@@ -475,8 +480,8 @@ export default function NetworkPage() {
   const TABS = [
     { key: "monitor", label: "📡 Giám sát mạng" },
     { key: "topology", label: "🗺 Topology" },
-    { key: "ippool", label: "🔢 IP Pool" },
     { key: "security", label: "🔐 Security Log" },
+    { key: "firewall", label: "🛡️ pfSense Firewall" },
   ];
 
   return (
@@ -561,7 +566,17 @@ export default function NetworkPage() {
               <option value="network_error">Lỗi mạng</option>
             </select>
 
-            <div style={{ marginLeft: "auto" }}>
+            <div style={{ marginLeft: "auto", display: "flex", gap: "10px" }}>
+              {filterRoom && (
+                <>
+                  <button className="btn btn-danger" onClick={() => handleRoomFirewall('block-room', filterRoom)}>
+                    🔴 Chặn mạng phòng này
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => handleRoomFirewall('unblock-room', filterRoom)}>
+                    🟢 Mở mạng phòng này
+                  </button>
+                </>
+              )}
               <button
                 className="btn btn-primary"
                 onClick={pingAll}
@@ -808,181 +823,7 @@ export default function NetworkPage() {
         </div>
       )}
 
-      {/* ── Tab: IP Pool ── */}
-      {tab === "ippool" && (
-        <>
-          <div
-            style={{
-              display: "flex",
-              gap: 12,
-              marginBottom: 20,
-              alignItems: "center",
-              flexWrap: "wrap",
-            }}
-          >
-            <select
-              className="form-select"
-              style={{ width: "auto", minWidth: 200 }}
-              value={selRoom}
-              onChange={(e) => setSelRoom(e.target.value)}
-            >
-              <option value="">-- Chọn phòng để xem IP Pool --</option>
-              {rooms.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} {r.subnet ? `(${r.subnet})` : ""}
-                </option>
-              ))}
-            </select>
-            {selRoom && (
-              <div style={{ fontSize: ".85rem", color: "var(--text-muted)" }}>
-                🟢 {ipPool.filter((p) => !p.is_assigned).length} IP trống
-                &nbsp;/&nbsp; 🔵 {ipPool.filter((p) => p.is_assigned).length} đã
-                dùng &nbsp;/&nbsp; 📊 Tổng {ipPool.length} IP
-              </div>
-            )}
-          </div>
-          {selRoom && (
-            <>
-              <div className="card" style={{ marginBottom: 20 }}>
-                <div
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    fontWeight: 800,
-                    color: "var(--text-h)",
-                    marginBottom: 16,
-                  }}
-                >
-                  🔢 IP Pool
-                </div>
-                {ipPool.length === 0 ? (
-                  <div className="empty-state">
-                    <p>Chưa có IP nào trong pool này</p>
-                  </div>
-                ) : (
-                  <div className="ip-grid">
-                    {ipPool.map((ip) => (
-                      <div
-                        key={ip.ip_id}
-                        className={`ip-cell ${ip.is_assigned ? "assigned" : "free"}`}
-                      >
-                        {ip.ip_address}
-                        {ip.is_assigned && (
-                          <div className="ip-cell-device">
-                            {ip.device_name || "Đã dùng"}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-                <div
-                  style={{
-                    padding: "16px 20px",
-                    borderBottom: "1px solid var(--border)",
-                    fontFamily: "var(--font-display)",
-                    fontWeight: 800,
-                    color: "var(--text-h)",
-                  }}
-                >
-                  💻 Quản lý IP thiết bị trong phòng
-                </div>
-                <table className="tbl">
-                  <thead>
-                    <tr>
-                      <th>Thiết bị</th>
-                      <th>IP hiện tại</th>
-                      <th>MAC</th>
-                      <th>Trạng thái</th>
-                      <th style={{ textAlign: "right" }}>Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {devices
-                      .filter(
-                        (d) =>
-                          String(d.room_id) === String(selRoom) ||
-                          String(d.room?.id) === String(selRoom),
-                      )
-                      .map((d) => (
-                        <tr key={d.id}>
-                          <td
-                            style={{ fontWeight: 600, color: "var(--text-h)" }}
-                          >
-                            {d.name}
-                          </td>
-                          <td
-                            style={{
-                              fontFamily: "monospace",
-                              fontSize: ".85rem",
-                            }}
-                          >
-                            {d.ip_address ? (
-                              <span
-                                style={{
-                                  color: "var(--violet)",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {d.ip_address}
-                              </span>
-                            ) : (
-                              <span style={{ color: "var(--text-muted)" }}>
-                                Chưa có
-                              </span>
-                            )}
-                          </td>
-                          <td
-                            style={{
-                              fontFamily: "monospace",
-                              fontSize: ".78rem",
-                              color: "var(--text-muted)",
-                            }}
-                          >
-                            {d.mac_address || "—"}
-                          </td>
-                          <td>
-                            <span
-                              className={`badge ${NET_STATUS_BADGE[d.net_status] || "badge-gray"}`}
-                            >
-                              {NET_STATUS_LABEL[d.net_status] || "Offline"}
-                            </span>
-                          </td>
-                          <td>
-                            <div
-                              style={{
-                                display: "flex",
-                                gap: 6,
-                                justifyContent: "flex-end",
-                              }}
-                            >
-                              {!d.ip_address ? (
-                                <button
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => assignIP(d.id)}
-                                >
-                                  🎯 Gán IP tự động
-                                </button>
-                              ) : (
-                                <button
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => releaseIP(d.id)}
-                                >
-                                  🔓 Giải phóng IP
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </>
-      )}
+      {/* IP Pool Tab has been intentionally removed in favor of direct Device Static IP Assignment */}
 
       {/* ── Tab: Security Log ── */}
       {tab === "security" && (
@@ -1124,6 +965,73 @@ export default function NetworkPage() {
             )}
           </div>
         </>
+      )}
+
+      {/* ── Tab: Firewall ── */}
+      {tab === "firewall" && (
+        <div className="card">
+          <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: "1.2rem", color: "var(--text-h)", marginBottom: 16 }}>
+             🛡️ Điều khiển pfSense Firewall
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px" }}>
+            {/* Block Device */}
+            <div style={{ background: "var(--bg)", padding: 20, borderRadius: "var(--radius-lg)" }}>
+               <h4>🛑 Chặn Thiết Bị (Device Block)</h4>
+               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 16 }}>Chặn toàn bộ truy cập internet của thiết bị theo địa chỉ IP thông qua pfSense.</p>
+               <input id="fw_ip" className="form-input" placeholder="Nhập địa chỉ IP (VD: 192.168.1.100)" style={{ marginBottom: 12, width: "100%" }} />
+               <div style={{ display: "flex", gap: 8 }}>
+                 <button className="btn btn-danger" onClick={() => handleFirewall('block-device', document.getElementById('fw_ip').value)}>Chặn IP</button>
+                 <button className="btn btn-outline" onClick={() => handleFirewall('unblock-device', document.getElementById('fw_ip').value)}>Mở chặn IP</button>
+               </div>
+            </div>
+
+            {/* Block Domain */}
+            <div style={{ background: "var(--bg)", padding: 20, borderRadius: "var(--radius-lg)" }}>
+               <h4>🌐 Chặn Tên Miền (Domain Block)</h4>
+               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 16 }}>Chặn thiết bị ảo / các server truy cập đến một tên miền cụ thể.</p>
+               <input id="fw_domain" className="form-input" placeholder="Nhập tên miền (VD: facebook.com)" style={{ marginBottom: 12, width: "100%" }} />
+               <div style={{ display: "flex", gap: 8 }}>
+                 <button className="btn btn-danger" onClick={() => handleFirewall('block-web', document.getElementById('fw_domain').value)}>Chặn Domain</button>
+                 <button className="btn btn-outline" onClick={() => handleFirewall('unblock-web', document.getElementById('fw_domain').value)}>Mở chặn Domain</button>
+               </div>
+            </div>
+
+            {/* Block Subnet (Room) */}
+            <div style={{ background: "var(--bg)", padding: 20, borderRadius: "var(--radius-lg)" }}>
+               <h4>🏢 Chặn Cả Phòng (Subnet)</h4>
+               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 16 }}>Ngắt kết nối Internet của toàn bộ thiết bị thuộc 1 phòng cụ thể.</p>
+               <select id="fw_room" className="form-select" style={{ marginBottom: 12, width: "100%" }}>
+                  <option value="">-- Chọn phòng cần chặn --</option>
+                  {rooms.map(r => <option key={r.id} value={r.id}>{r.name} {r.subnet ? `(${r.subnet})` : ""}</option>)}
+               </select>
+               <div style={{ display: "flex", gap: 8 }}>
+                 <button className="btn btn-danger" onClick={() => handleFirewall('block-room', document.getElementById('fw_room').value)}>Chặn Phòng</button>
+                 <button className="btn btn-outline" onClick={() => handleFirewall('unblock-room', document.getElementById('fw_room').value)}>Mở chặn Phòng</button>
+               </div>
+            </div>
+
+            {/* Schedule Block */}
+            <div style={{ background: "var(--bg)", padding: 20, borderRadius: "var(--radius-lg)"}}>
+               <h4>🕒 Lên Lịch Chặn Mạng (Schedules)</h4>
+               <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: 16 }}>Thiết lập khoảng thời gian tự động chặn mạng bằng hệ thống nền.</p>
+               
+               <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+                  <select id="fw_sch_type" className="form-select" style={{ width: "100%", padding: "8px 12px" }}>
+                     <option value="device_block">Chặn Thiết bị (IP)</option>
+                     <option value="domain_block">Chặn Tên miền (Domain)</option>
+                     <option value="subnet_block">Chặn Phòng (Subnet)</option>
+                  </select>
+                  <input id="fw_sch_target" className="form-input" placeholder="Nhập IP, Domain hoặc Subnet" style={{ width: "100%" }} />
+               </div>
+               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input id="fw_sch_start" type="time" className="form-input" style={{ flex: 1 }} />
+                  <span style={{fontWeight: 600}}>đến</span>
+                  <input id="fw_sch_end" type="time" className="form-input" style={{ flex: 1 }} />
+               </div>
+               <button className="btn btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={handleSchedule}>Lên lịch tự động chặn</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

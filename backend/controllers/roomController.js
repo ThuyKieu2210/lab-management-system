@@ -3,8 +3,8 @@ const db = require("../config/database");
 const mapRoom = (r) => ({
   id: r.room_id,
   name: r.room_name,
-  capacity: r.capacity,
   location: r.location,
+  subnet: r.subnet,
   status: r.status,
 });
 
@@ -29,13 +29,13 @@ exports.getRoomById = (req, res) => {
 };
 
 exports.createRoom = (req, res) => {
-  const { name, capacity, location, status = "available" } = req.body;
+  const { name, capacity, location, subnet, status = "available" } = req.body;
   if (!name)
     return res.status(400).json({ message: "Tên phòng không được trống" });
 
   db.query(
-    "INSERT INTO Rooms (room_name, capacity, location, status) VALUES (?,?,?,?)",
-    [name, capacity || null, location || null, status],
+    "INSERT INTO Rooms (room_name, capacity, location, subnet, status) VALUES (?,?,?,?,?)",
+    [name, capacity || null, location || null, subnet || null, status],
     (err, result) => {
       if (err) return res.status(500).json({ message: "Lỗi server" });
       res.json({ message: "Thêm phòng thành công", id: result.insertId });
@@ -44,10 +44,10 @@ exports.createRoom = (req, res) => {
 };
 
 exports.updateRoom = (req, res) => {
-  const { name, capacity, location, status } = req.body;
+  const { name, capacity, location, subnet, status } = req.body;
   db.query(
-    "UPDATE Rooms SET room_name=?, capacity=?, location=?, status=? WHERE room_id=?",
-    [name, capacity || null, location || null, status, req.params.id],
+    "UPDATE Rooms SET room_name=?, capacity=?, location=?, subnet=?, status=? WHERE room_id=?",
+    [name, capacity || null, location || null, subnet || null, status, req.params.id],
     (err) => {
       if (err) return res.status(500).json({ message: "Lỗi server" });
       res.json({ message: "Cập nhật phòng thành công" });

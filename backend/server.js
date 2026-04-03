@@ -21,7 +21,7 @@ app.use(
       callback(new Error(`CORS blocked: ${origin}`));
     },
     methods: ["GET", "POST", "PUT", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "x-mock-ip"],
     credentials: true,
   }),
 );
@@ -43,6 +43,11 @@ const globalLimiter = rateLimit({
 
 app.use("/api/", globalLimiter);
 app.use("/api/auth/login", loginLimiter);
+
+// Kích hoạt mô phỏng Block Mạng
+const networkMiddleware = require("./middleware/networkMiddleware");
+app.use("/api", networkMiddleware);
+
 app.use(
   process.env.NODE_ENV === "production" ? morgan("combined") : morgan("dev"),
 );
@@ -56,6 +61,7 @@ app.use("/api/bookings", require("./routes/bookingRoutes"));
 app.use("/api/reports", require("./routes/reportRoutes"));
 app.use("/api/dashboard", require("./routes/dashboardRoutes"));
 app.use("/api/network", require("./routes/networkRoutes")); // ← MỚI
+app.use("/api/ip-pool", require("./routes/ipPoolRoutes"));
 
 app.get("/health", (req, res) =>
   res.json({ status: "ok", timestamp: new Date().toISOString() }),
@@ -74,4 +80,9 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`✅ Server on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`✅ Server on port ${PORT}`);
+  // Khởi chạy cron job mạng
+  const { initCronJobs } = require("./services/cronJobs");
+  initCronJobs();
+});
